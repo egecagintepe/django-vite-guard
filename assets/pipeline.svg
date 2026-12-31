@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 260" width="1100" height="260" role="img" aria-label="django-vite-guard verification pipeline">
+  <defs>
+    <linearGradient id="pbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <style>
+      .flow-ok {
+        stroke-dasharray: 10 8;
+        animation: moveFlow 1.2s linear infinite;
+      }
+      .flow-fail {
+        stroke-dasharray: 6 6;
+        animation: moveFlow 1.8s linear infinite;
+      }
+      .blink {
+        animation: blinkAnim 2s ease-in-out infinite;
+      }
+      @keyframes moveFlow {
+        to { stroke-dashoffset: -18; }
+      }
+      @keyframes blinkAnim {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.3; }
+      }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1100" height="260" rx="16" fill="url(#pbg)" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Node 1: vite build -->
+  <g transform="translate(36, 56)">
+    <rect width="180" height="86" rx="12" fill="#0f172a" stroke="#f59e0b" stroke-width="1.8"/>
+    <text class="mono" x="18" y="30" fill="#fbbf24" font-size="11" font-weight="700">STEP 01</text>
+    <text class="sans" x="18" y="56" fill="#f8fafc" font-size="17" font-weight="700">vite build</text>
+    <text class="mono" x="18" y="74" fill="#94a3b8" font-size="11">dist/ + manifest.json</text>
+  </g>
+
+  <!-- Connector 1 -> 2 -->
+  <line class="flow-ok" x1="216" y1="99" x2="274" y2="99" stroke="#f59e0b" stroke-width="2.5"/>
+  <polygon points="274,93 286,99 274,105" fill="#f59e0b"/>
+
+  <!-- Node 2: collectstatic -->
+  <g transform="translate(286, 56)">
+    <rect width="200" height="86" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+    <text class="mono" x="18" y="30" fill="#38bdf8" font-size="11" font-weight="700">STEP 02</text>
+    <text class="sans" x="18" y="56" fill="#f8fafc" font-size="17" font-weight="700">collectstatic</text>
+    <text class="mono" x="18" y="74" fill="#94a3b8" font-size="11">STATIC_ROOT/app/</text>
+  </g>
+
+  <!-- Connector 2 -> 3 -->
+  <line class="flow-ok" x1="486" y1="99" x2="544" y2="99" stroke="#38bdf8" stroke-width="2.5"/>
+  <polygon points="544,93 556,99 544,105" fill="#38bdf8"/>
+
+  <!-- Node 3: django-vite-guard -->
+  <g transform="translate(556, 46)">
+    <rect width="246" height="106" rx="12" fill="#0b1526" stroke="#10b981" stroke-width="2.2"/>
+    <circle class="blink" cx="226" cy="20" r="5" fill="#10b981"/>
+    <text class="mono" x="18" y="30" fill="#34d399" font-size="11" font-weight="700">STEP 03</text>
+    <text class="sans" x="18" y="56" fill="#f8fafc" font-size="17" font-weight="700">django-vite-guard</text>
+    <text class="mono" x="18" y="76" fill="#94a3b8" font-size="11">chunks • hashes • manifest</text>
+    <text class="mono" x="18" y="92" fill="#94a3b8" font-size="11">localhost • sourcemaps • paths</text>
+  </g>
+
+  <!-- Pass branch -->
+  <line class="flow-ok" x1="802" y1="84" x2="870" y2="84" stroke="#10b981" stroke-width="2.5"/>
+  <polygon points="870,78 882,84 870,90" fill="#10b981"/>
+  <g transform="translate(882, 46)">
+    <rect width="182" height="72" rx="12" fill="#052e23" stroke="#10b981" stroke-width="1.8"/>
+    <text class="sans" x="18" y="32" fill="#34d399" font-size="16" font-weight="800">PASS • exit 0</text>
+    <text class="mono" x="18" y="54" fill="#a7f3d0" font-size="11">Safe to deploy</text>
+  </g>
+
+  <!-- Fail branch -->
+  <path class="flow-fail" d="M 802 126 L 836 126 L 836 192 L 870 192" fill="none" stroke="#ef4444" stroke-width="2.2"/>
+  <polygon points="870,186 882,192 870,198" fill="#ef4444"/>
+  <g transform="translate(882, 156)">
+    <rect width="182" height="72" rx="12" fill="#2f1116" stroke="#ef4444" stroke-width="1.8"/>
+    <text class="sans" x="18" y="32" fill="#f87171" font-size="16" font-weight="800">FAIL • exit 1</text>
+    <text class="mono" x="18" y="54" fill="#fecaca" font-size="11">Block white screen</text>
+  </g>
+
+  <!-- Footer caption -->
+  <text class="mono" x="36" y="218" fill="#64748b" font-size="12">
+    Run as a post-collectstatic gate in CI or before restarting your Django app server.
+  </text>
+</svg>
