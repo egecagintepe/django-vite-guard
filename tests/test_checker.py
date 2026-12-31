@@ -250,6 +250,54 @@ class CheckerTests(unittest.TestCase):
             )
         self.assertTrue(report.ok)
 
+    def test_full_cdn_static_url_passes(self) -> None:
+        cdn_url = "https://cdn.example.com/static/"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, manifest = _create_valid_app(root, static_url=cdn_url)
+            report = verify_apps(
+                root,
+                [AppSpec(name="web", manifest_path=manifest)],
+                options=GuardOptions(static_url=cdn_url),
+            )
+        self.assertTrue(report.ok, msg=f"Unexpected failures: {report.failures}")
+        self.assertEqual(report.apps["web"].refs, 2)
+
+    def test_word_like_hyphenated_entry_fails_hash_check(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, manifest = _create_valid_app(
+                root, js_name="main-application.js", css_name="theme-styles.css"
+            )
+            report = verify_apps(root, [AppSpec(name="web", manifest_path=manifest)])
+        self.assertFalse(report.ok)
+        self.assertTrue(
+            any("main-application.js" in p for p in report.apps["web"].problems),
+            msg=f"Expected unhashed failure for main-application.js, got: {report.apps['web'].problems}",
+        )
+
+    def test_backtick_dynamic_chunk_checked_and_interpolated_skipped(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_root, manifest = _create_valid_app(
+                root,
+                js_body=(
+                    "const a = () => import(`./lazy-Qrs12345.js`);"
+                    "const b = (name) => import(`./${name}-Abc12345.js`);"
+                ),
+            )
+            fail_report = verify_apps(root, [AppSpec(name="web", manifest_path=manifest)])
+            self.assertFalse(fail_report.ok)
+            self.assertIn("/static/web/assets/lazy-Qrs12345.js", fail_report.apps["web"].missing)
+            self.assertFalse(
+                any("${name}" in item for item in fail_report.apps["web"].missing),
+                msg=f"Interpolated chunk should be skipped: {fail_report.apps['web'].missing}",
+            )
+
+            (app_root / "assets" / "lazy-Qrs12345.js").write_text("export default 1;", encoding="utf-8")
+            ok_report = verify_apps(root, [AppSpec(name="web", manifest_path=manifest)])
+            self.assertTrue(ok_report.ok, msg=f"Unexpected failures: {ok_report.failures}")
+
 
 if __name__ == "__main__":
     unittest.main()

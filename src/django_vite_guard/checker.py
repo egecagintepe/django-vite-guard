@@ -10,8 +10,13 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import urlsplit
 
 ENTRY_RE = re.compile(r"\.(?:m?js|css)(?:[?#].*)?$", re.IGNORECASE)
-HASHED_ENTRY_RE = re.compile(r"(?:-|\.)[A-Za-z0-9_-]{6,}\.(?:m?js|css)$", re.IGNORECASE)
-RELATIVE_CHUNK_RE = re.compile(r"""["'](?P<path>\./[^"']+\.(?:m?js|css|wasm))["']""")
+HASHED_ENTRY_RE = re.compile(
+    r"(?:-|\.)(?P<hash>[A-Za-z0-9_-]{6,})\.(?:m?js|css)$",
+    re.IGNORECASE,
+)
+RELATIVE_CHUNK_RE = re.compile(
+    r"""(?P<quote>["'`])(?P<path>\./[^"'`]+\.(?:m?js|css|wasm))(?P=quote)"""
+)
 FORBIDDEN_URL_RE = re.compile(r"https?://(?:localhost|127\.0\.0\.1)(?::\d+)?", re.IGNORECASE)
 INERT_LOCALHOST_SENTINELS = (
     "No window.location.(origin|href) available to create URL",
@@ -57,6 +62,17 @@ class GuardOptions:
         if not url.endswith("/"):
             url += "/"
         return url
+
+    @property
+    def normalized_static_base(self) -> str | None:
+        raw = (self.static_url or "").strip()
+        parsed = urlsplit(raw)
+        if parsed.scheme and parsed.netloc:
+            path = parsed.path or "/"
+            if not path.endswith("/"):
+                path += "/"
+            return f"{parsed.scheme}://{parsed.netloc}{path}"
+        return None
 
 
 @dataclass
@@ -118,13 +134,33 @@ def _contains_runtime_localhost(text: str) -> bool:
     return False
 
 
-def _build_asset_regex(static_url: str, app_name: str) -> re.Pattern[str]:
-    prefix = re.escape(f"{static_url}{app_name}/")
+def _is_hashed_entry(filename: str) -> bool:
+    """Return True if filename ends with a likely bundler hash (not a plain word suffix)."""
+    match = HASHED_ENTRY_RE.search(filename)
+    if not match:
+        return False
+    token = match.group("hash")
+    has_digit = any(ch.isdigit() for ch in token)
+    has_upper = any(ch.isupper() for ch in token)
+    has_lower = any(ch.islower() for ch in token)
+    return has_digit or (has_upper and has_lower)
+
+
+def _prefix_pattern(static_url: str, app_name: str, static_base: str | None = None) -> str:
+    rel_prefix = re.escape(f"{static_url}{app_name}/")
+    if static_base:
+        abs_prefix = re.escape(f"{static_base}{app_name}/")
+        return f"(?:{abs_prefix}|{rel_prefix})"
+    return rel_prefix
+
+
+def _build_asset_regex(static_url: str, app_name: str, static_base: str | None = None) -> re.Pattern[str]:
+    prefix = _prefix_pattern(static_url, app_name, static_base)
     return re.compile(rf"""{prefix}[^"'\s<>)]+""")
 
 
-def _build_script_src_regex(static_url: str, app_name: str) -> re.Pattern[str]:
-    prefix = re.escape(f"{static_url}{app_name}/")
+def _build_script_src_regex(static_url: str, app_name: str, static_base: str | None = None) -> re.Pattern[str]:
+    prefix = _prefix_pattern(static_url, app_name, static_base)
     return re.compile(
         rf"""<script\b[^>]*\bsrc=["'](?P<src>{prefix}[^"']+)["']""",
         re.IGNORECASE,
@@ -253,6 +289,7 @@ def verify_app(
     """Verify a single collected Vite app under ``static_root``."""
     opts = options or GuardOptions()
     static_url = opts.normalized_static_url
+    static_base = opts.normalized_static_base
     static_root_resolved = static_root.resolve()
     app_root = static_root / app.name
     app_root_resolved = app_root.resolve()
@@ -271,8 +308,8 @@ def verify_app(
     if opts.check_localhost_urls and _contains_runtime_localhost(html):
         report.problems.append("index.html contains a localhost URL")
 
-    asset_re = _build_asset_regex(static_url, app.name)
-    script_src_re = _build_script_src_regex(static_url, app.name)
+    asset_re = _build_asset_regex(static_url, app.name, static_base)
+    script_src_re = _build_script_src_regex(static_url, app.name, static_base)
 
     app_url_prefix = f"{static_url}{app.name}/"
     app_refs = sorted({_clean_ref(match.group(0)) for match in asset_re.finditer(html)})
@@ -314,7 +351,7 @@ def verify_app(
     if opts.require_hashed_entries:
         for ref in entry_refs:
             filename = PurePosixPath(ref).name
-            if not HASHED_ENTRY_RE.search(filename):
+            if not _is_hashed_entry(filename):
                 report.problems.append(f"Unhashed entry asset: {ref}")
 
     pending = [p for p in checked_paths if p.suffix.lower() in TEXT_SCAN_SUFFIXES]
@@ -332,6 +369,8 @@ def verify_app(
         if opts.check_dynamic_chunks:
             for match in RELATIVE_CHUNK_RE.finditer(text):
                 raw_chunk = match.group("path")
+                if "${" in raw_chunk:
+                    continue
                 chunk = (path.parent / raw_chunk).resolve()
                 if not chunk.is_relative_to(app_root_resolved):
                     report.problems.append(f"Dynamic chunk escapes app directory: {raw_chunk}")

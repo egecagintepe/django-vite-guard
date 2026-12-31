@@ -33,17 +33,19 @@ Other versions of Python, Django, or Vite have not been tested yet.
 
 ## Installation
 
-The core checker has zero runtime dependencies. Install with the `django` extra to enable the management command:
+This package is not published on PyPI. Install directly from GitHub:
 
 ```bash
-pip install "django-vite-guard[django]"
+pip install "django-vite-guard[django] @ git+https://github.com/egecagintepe/django-vite-guard"
 ```
 
-From a local checkout:
+Note: The command above works without credentials once the repository is public. While the repository is private, use a local checkout or authenticate Git with a token/SSH key:
 
 ```bash
 pip install -e ".[dev]"
 ```
+
+The core checker has zero runtime dependencies. Omit `[django]` if you only want the pure-Python API.
 
 ## Configuration
 
@@ -154,8 +156,8 @@ if not report.ok:
 3. **Missing or empty assets** referenced in `index.html` or the Vite manifest
 4. **Collected manifest consistency** when `staticfiles.json` exists in `STATIC_ROOT`
 5. **Vite manifest validation**: exists, valid JSON, entry hash matches `<script src=...>` in `index.html`, and all `file`, `css`, and `assets` entries exist and are non-empty
-6. **Dynamic chunk reachability**: follows explicit relative `./...` imports for `.js`, `.mjs`, `.css`, and `.wasm` files recursively
-7. **Unhashed entry assets**: requires a hash-like suffix of at least 6 characters (e.g. `index-Abc12345.js`)
+6. **Dynamic chunk reachability**: follows explicit relative `./...` imports in single quotes, double quotes, or plain backticks for `.js`, `.mjs`, `.css`, and `.wasm` files recursively (template literals containing `${...}` are skipped)
+7. **Unhashed entry assets**: requires a trailing hash-like token of at least 6 characters after `-` or `.` containing at least one digit or mixed uppercase/lowercase letters (rejects plain lowercase word suffixes like `main-application.js`)
 8. **Localhost URLs**: flags `http(s)://localhost` and `http(s)://127.0.0.1` outside a small list of known inert library fallbacks (`createHref`, `WorkerGlobalScope`, `No window.location.(origin|href) available to create URL`)
 9. **Inline source maps**: flags `sourceMappingURL=data:` in scanned `.js`, `.mjs`, and `.css` files
 10. **Path traversal**: rejects paths that are absolute, contain `..` or `\`, or resolve outside the app directory
@@ -172,7 +174,8 @@ if not report.ok:
 
 ## Limitations
 
-- Dynamic chunk scanning uses a regular expression for literal relative paths (`"./..."`); computed or concatenated import paths are not evaluated.
+- Dynamic chunk scanning uses a regular expression for literal relative paths (`"./..."`, `'./...'`, and plain backtick `` `./...` ``); template literals with `${...}` and computed or concatenated import paths are not evaluated.
+- Hash detection is heuristic: it rejects plain lowercase word suffixes (such as `main-application.js`), but cannot definitively distinguish an all-lowercase alphabetical bundler hash from a word, or a human-readable word containing digits or mixed casing (such as `app-v2core.js` or `app-MyModule.js`) from a real hash.
 - Localhost detection relies on a short allowlist of inert library strings, so unusual third-party bundles could produce false positives or miss obfuscated endpoints.
 - It checks filesystem presence and basic patterns only; it does not execute JavaScript in a browser or verify CDN/proxy headers.
 - Only single-prefix SPA layouts (`<STATIC_ROOT>/<app>/index.html` with `<STATIC_URL><app>/...`) are modeled by default.
